@@ -16,7 +16,7 @@
     <AssemblyName>GreenBoard</AssemblyName>
     <RootNamespace>InfiniteCanvas.App</RootNamespace>
     <ApplicationIcon>Assets\GreenBoard.ico</ApplicationIcon>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <Product>GreenBoard</Product>
     <Company>Alfa Computers Apps</Company>
     <Authors>Ferid HELALI + Claude Code</Authors>

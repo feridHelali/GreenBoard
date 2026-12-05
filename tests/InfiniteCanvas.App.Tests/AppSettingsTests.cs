@@ -74,7 +74,7 @@ public class AppSettingsTests
     [Fact]
     public void AppInfo_LitLaVersionDuProjet()
     {
-        Assert.Equal("1.2.0", AppInfo.Version);
+        Assert.Equal("1.2.1", AppInfo.Version);
         Assert.Equal("Alfa Computers Apps", AppInfo.Publisher);
     }
 }
