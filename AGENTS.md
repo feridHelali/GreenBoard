@@ -108,7 +108,10 @@ commit `.docx` as text.
   `BoardHistory.cs` (undo/redo), `BoardFile.cs` (`.gboard` save/load), `BoardExporter.cs` (PNG/JPEG/SVG/PDF),
   `BoardPipeServer.cs` (named-pipe endpoint for the MCP server), `AppSettings.cs` (user settings record,
   `%APPDATA%\GreenBoard\reglages.json`, `Normalized()` clamps every value, corrupt file → defaults),
-  `AppInfo.cs` (version from `AssemblyInformationalVersion`, publisher, author, repo URL).
+  `AppInfo.cs` (version from `AssemblyInformationalVersion`, publisher, author, repo URL),
+  `OpenCodeSetup.cs` (OpenCode command + JSON shown in Help › Assistant: `opencode mcp add greenboard --global -- "<exe>"`
+  and the 2.x layout `mcp › servers › greenboard`; a project-level `opencode.json` is only read inside a git repo, so the
+  help recommends the global config; the installer's `LISEZ-MOI-MCP.txt` says the same).
 - `Views/` dialogs: `ShareWindow` (e-mail), `SettingsWindow` (opened by the bottom-left gear or Ctrl+, ; applies
   live through a callback and reverts on Cancel/close), `HelpWindow` (F1 / « ? » button; tabs `HelpTab`
   Features, Assistant (MCP setup for Claude Desktop, Claude Code, OpenCode, generic stdio + 10 teaching

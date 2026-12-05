@@ -286,9 +286,10 @@ begin
         'Claude Desktop : Paramètres > Développeur > Modifier la configuration, puis ajoutez :' + #13#10 + #13#10 +
         Json + #13#10 + #13#10 +
         'Claude Code : claude mcp add greenboard -- "' + ExpandConstant('{app}\mcp\InfiniteCanvas.Mcp.exe') + '"' + #13#10 + #13#10 +
-        'OpenCode (gratuit) : dans %USERPROFILE%\.config\opencode\opencode.json, ajoutez :' + #13#10 +
-        '  "mcp": { "greenboard": { "type": "local", "command": ["' + Exe + '"], "enabled": true } }' + #13#10 + #13#10 +
-        'Autres assistants MCP (Cursor, VS Code, Continue…) : serveur stdio, commande ci-dessus, sans argument.' + #13#10 +
+        'OpenCode (gratuit) : opencode mcp add greenboard --global -- "' + ExpandConstant('{app}\mcp\InfiniteCanvas.Mcp.exe') + '"' + #13#10 +
+        '  ou, dans %USERPROFILE%\.config\opencode\opencode.json (format OpenCode 2.x) :' + #13#10 +
+        '  "mcp": { "servers": { "greenboard": { "type": "local", "command": ["' + Exe + '"], "enabled": true } } }' + #13#10 + #13#10 +
+        'Autres assistants MCP (Codex, Antigravity, Cursor, VS Code, Continue…) : serveur stdio, commande ci-dessus, sans argument.' + #13#10 +
         'Mode d''emploi détaillé et 10 demandes types : GreenBoard > Aide (F1) > Assistant IA.' + #13#10 + #13#10 +
         'Gardez GreenBoard ouvert pendant que vous demandez une illustration.' + #13#10;
       SaveStringToFile(ExpandConstant('{app}\mcp\LISEZ-MOI-MCP.txt'), Text, False);

@@ -299,11 +299,8 @@ public partial class HelpWindow : Window
         DesktopConfig.Text = JsonSerializer.Serialize(
             new { mcpServers = new { greenboard = new { command = exe } } }, indented);
         CodeCommand.Text = $"claude mcp add greenboard -- \"{exe}\"";
-        OpenCodeConfig.Text = JsonSerializer.Serialize(new Dictionary<string, object>
-        {
-            ["$schema"] = "https://opencode.ai/config.json",
-            ["mcp"] = new { greenboard = new { type = "local", command = new[] { exe }, enabled = true } }
-        }, indented);
+        OpenCodeCommand.Text = OpenCodeSetup.Command(exe);
+        OpenCodeConfig.Text = OpenCodeSetup.Config(exe);
         McpCommand.Text = exe;
 
         foreach (var p in Prompts) PromptsPanel.Children.Add(PromptCard(p));

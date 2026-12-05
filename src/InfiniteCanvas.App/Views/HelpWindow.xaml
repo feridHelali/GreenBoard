@@ -143,18 +143,28 @@
                             </Border>
                         </StackPanel>
                         <TextBlock TextWrapping="Wrap" Foreground="#374151" Margin="0,2,0,0">
-                            Agent open source (opencode.ai), utilisable avec des modèles gratuits ou locaux. Ajoutez ce bloc à
-                            <Run FontFamily="Consolas" Text="%USERPROFILE%\.config\opencode\opencode.json"/> (ou à un
-                            <Run FontFamily="Consolas" Text="opencode.json"/> dans votre dossier de travail) :
+                            Agent open source (opencode.ai), utilisable avec des modèles gratuits ou locaux. Le plus simple :
+                            dans un terminal, cette commande l'ajoute à votre configuration globale (valable dans tous les dossiers) :
+                        </TextBlock>
+                        <Grid Margin="0,6,0,0">
+                            <TextBox x:Name="OpenCodeCommand" Style="{StaticResource CodeBox}" TextWrapping="Wrap"/>
+                            <Button Content="{StaticResource IconCopy}" Style="{StaticResource CopyButton}" Tag="{Binding ElementName=OpenCodeCommand}" Click="Copy_Click"/>
+                        </Grid>
+                        <TextBlock TextWrapping="Wrap" Foreground="#374151" Margin="0,8,0,0">
+                            Ou à la main : ajoutez l'entrée « greenboard » sous <Run FontFamily="Consolas" Text="mcp › servers"/> dans
+                            <Run FontFamily="Consolas" Text="%USERPROFILE%\.config\opencode\opencode.json"/> (format d'OpenCode 2.x),
+                            puis vérifiez avec <Run FontFamily="Consolas" Text="opencode mcp list"/> :
                         </TextBlock>
                         <Grid Margin="0,6,0,0">
                             <TextBox x:Name="OpenCodeConfig" Style="{StaticResource CodeBox}"/>
                             <Button Content="{StaticResource IconCopy}" Style="{StaticResource CopyButton}" Tag="{Binding ElementName=OpenCodeConfig}" Click="Copy_Click"/>
                         </Grid>
+                        <TextBlock Style="{StaticResource DialogHint}" Margin="0,6,0,0"
+                                   Text="Un opencode.json placé dans un dossier n'est lu que si ce dossier est un projet git : préférez la configuration globale."/>
 
                         <TextBlock Text="Autre assistant compatible MCP" FontWeight="SemiBold" Foreground="#1F2937" Margin="0,14,0,0"/>
                         <TextBlock TextWrapping="Wrap" Foreground="#374151" Margin="0,2,0,0">
-                            Cursor, VS Code (Copilot), Continue, Cline, LM Studio… : déclarez un serveur MCP de type
+                            Codex, Antigravity, Cursor, VS Code (Copilot), Continue, Cline, LM Studio… : déclarez un serveur MCP de type
                             <Run FontWeight="SemiBold" Text="stdio"/>, sans argument, avec cette commande :
                         </TextBlock>
                         <Grid Margin="0,6,0,0">
