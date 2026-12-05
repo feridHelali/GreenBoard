@@ -37,3 +37,7 @@ dist/
 Thumbs.db
 .DS_Store
 desktop.ini
+
+## Numéros de série en clair : jamais dans le dépôt (registre privé dans ..\GreenBoard-licensing)
+serials*.csv
+cles_licences*.txt

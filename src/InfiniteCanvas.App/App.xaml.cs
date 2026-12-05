@@ -26,14 +26,18 @@ public partial class App : Application
 
         if (!allowed)
         {
-            // Démo expirée : forcer la saisie d'une clé ou quitter
+            // Essai terminé : forcer la saisie d'un numéro de série ou quitter
             _splash?.Close(TimeSpan.FromMilliseconds(0));
-            var dlg = new Views.LicenceKeyWindow();
+            _splash = null;
+            // Sans cela, la fermeture du dialogue (seule fenêtre) arrêterait l'application avant la fenêtre principale
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var dlg = new Views.LicenceKeyWindow(allowDemo: false) { Title = "GreenBoard — essai terminé" };
             if (dlg.ShowDialog() == true)
             {
-                // Clé valide saisie : ouvrir la fenêtre principale
+                // Numéro valide (enregistré par la fenêtre) : ouvrir la fenêtre principale
                 var main = new MainWindow();
                 MainWindow = main;
+                ShutdownMode = ShutdownMode.OnMainWindowClose;
                 main.Show();
             }
             else

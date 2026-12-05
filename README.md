@@ -12,8 +12,8 @@ and AI-drawn course illustrations through MCP (Claude, OpenCode…).*
 
 ## Télécharger
 
-➡️ **[Dernière version (installateur Windows)](https://github.com/feridHelali/GreenBoard/releases/latest)** —
-`GreenBoard-Setup-x.y.z.exe`
+➡️ **[greenboard-app.onrender.com](https://greenboard-app.onrender.com/telecharger/)** — site officiel, installateur
+`GreenBoard-Setup.exe` (dernière version, essai gratuit 30 jours, puis numéro de série).
 
 - Windows 10 (1809) ou 11, 64 bits. **Rien d'autre à installer** : .NET est inclus.
 - Installation pour l'utilisateur courant, **sans droits administrateur**.
@@ -58,7 +58,8 @@ pwsh -File installer\build-installer.ps1      # installateur : dist\GreenBoard-S
 
 Architecture, conventions et pièges : voir [AGENTS.md](AGENTS.md). Feuilles de route :
 [Sprint 1](designDocs/01_Sprint1/SPRINT-01.md) (version 1.0.0) ·
-[Sprint 2](designDocs/02_Sprint2/SPRINT-02.md) (compte optionnel et espace en ligne, hébergé sur Render).
+[Sprint 2](designDocs/02_Sprint2/SPRINT-02.md) (compte optionnel et espace en ligne, hébergé sur Render) ·
+[Sprint 4](designDocs/04_Sprint4/SPRINT-04.md) (site vitrine, numéros de série, version 1.2.0).
 
 ---
 

@@ -1,30 +1,37 @@
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 
 namespace InfiniteCanvas.App.Views;
 
-/// <summary>Fenêtre de saisie de la clé de licence au premier lancement.</summary>
+/// <summary>Fenêtre de saisie du numéro de série (fin de l'essai, ou activation à la demande).</summary>
 public partial class LicenceKeyWindow : Window
 {
-    public string Key => KeyBox.Text.Trim().ToUpperInvariant();
+    private const string Placeholder = "GB-XXXXX-XXXXX-XXXXX-XXXXX";
 
-    public LicenceKeyWindow()
+    public string Key => KeyBox.Text == Placeholder ? "" : KeyBox.Text.Trim();
+
+    /// <param name="allowDemo">Faux quand l'essai est terminé : le bouton « Mode démo » est masqué.</param>
+    public LicenceKeyWindow(bool allowDemo = true)
     {
         InitializeComponent();
+        KeyBox.Text = Placeholder;
+        DemoButton.Visibility = allowDemo ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Ok_Click(object sender, RoutedEventArgs e)
     {
         if (LicenseManager.IsValidKey(Key))
         {
+            LicenseManager.Save(Key);
             DialogResult = true;
             Close();
         }
         else
         {
-            MessageBox.Show(this, "Clé de licence invalide. Vérifiez le format (GB-XXXXX-XXXXX-XXXXX-XXXXX).",
+            MessageBox.Show(this,
+                "Numéro de série non reconnu. Vérifiez la saisie (GB-XXXXX-XXXXX-XXXXX-XXXXX).\n\n" +
+                "Pas encore de numéro ? Demandez-le à Alfa Computers (voir Aide › À propos).",
                 "GreenBoard", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -37,7 +44,7 @@ public partial class LicenceKeyWindow : Window
 
     private void KeyBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        if (KeyBox.Text == "GB----- ----- ----- -----")
+        if (KeyBox.Text == Placeholder)
         {
             KeyBox.Text = "";
             KeyBox.Foreground = (Brush)FindResource("IconBrush");
@@ -48,22 +55,12 @@ public partial class LicenceKeyWindow : Window
     {
         if (string.IsNullOrWhiteSpace(KeyBox.Text))
         {
-            KeyBox.Text = "GB----- ----- ----- -----";
+            KeyBox.Text = Placeholder;
             KeyBox.Foreground = Brushes.Gray;
         }
     }
 
-    /// <summary>Autorise uniquement les caractères de l'alphabet de licence et les tirets.</summary>
-    private void KeyBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
-    {
-        var c = e.Text.ToUpperInvariant();
-        if (c == "-" || LicenceAlphabet.Chars.Contains(c))
-        {
-            e.Handled = false;
-        }
-        else
-        {
-            e.Handled = true;
-        }
-    }
+    /// <summary>N'accepte que les caractères d'un numéro de série et les séparateurs.</summary>
+    private void KeyBox_PreviewTextInput(object sender, TextCompositionEventArgs e) =>
+        e.Handled = !e.Text.All(SerialKey.IsInputChar);
 }

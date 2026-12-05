@@ -3,6 +3,25 @@
 GreenBoard / "Project InfiniteCanvas" — a native Windows desktop alternative to Microsoft Whiteboard.
 WPF + .NET 9, offline-first, with a cloud sync backend planned.
 
+## Workspace (three folders)
+
+This repo lives in `D:\55_GreenBoard_InfiniteCanvas_Project\GreenBoard\`. The parent folder is a workspace, not a repo
+(run Claude Code from it): `GreenBoard\` (this public repo), `greenboard-website\` (public repo
+`feridHelali/greenboard-website`: Astro showcase site on Render, live at https://greenboard-app.onrender.com, and the
+**download releases** — see its README), `GreenBoard-licensing\` (**not a repo**: `serials-500.csv`, the plain serials;
+never commit, copy or publish anything from it).
+
+## Licensing (serial numbers)
+
+- Serial = `GB-` + 20 Crockford base-32 chars (100 random bits). The app and the installer hold only SHA-256 hashes of
+  `"GreenBoard.serial.v1:" + 20 chars` in `src/InfiniteCanvas.App/Licensing/serials.sha256` (EmbeddedResource
+  `GreenBoard.Licensing.serials.sha256`; `GreenBoard.iss` embeds it `dontcopy`). `SerialKey` in `LicenseManager.cs`.
+- New batch: `pwsh -File tools\generate-serials.ps1 -Count N -Note "..."` (CSV → `..\GreenBoard-licensing\`, hashes
+  appended), then rebuild and release. The prefix must stay identical in the script, `SerialKey.HashPrefix` and the
+  `.iss` (a test pins a known hash). `serials*.csv` is git-ignored.
+- `%APPDATA%\GreenBoard\licence.json` = `{ Key, ActivatedAt, FirstRun }`, read case-insensitively; no valid key → 30-day
+  trial from `FirstRun`. The 1.0.x checksum keys were public in git history and are revoked.
+
 ## Layout
 
 - `InfiniteCanvas.sln` — root solution; solution folders `src/` and `tests/`.
@@ -47,6 +66,9 @@ pwsh -File installer\build-installer.ps1   # tests → self-contained win-x64 pu
   optional `mcp` component (installed to `{app}\mcp`, writes `LISEZ-MOI-MCP.txt` with the real path),
   `.gboard` association (task `assoc`, `HKA\Software\Classes`), closes/restarts a running GreenBoard on upgrade.
   **Never change `AppId`** — upgrades and uninstall depend on it. Bump `<Version>` for each release.
+- Publishing: the installer goes to a GitHub release of **`greenboard-website`** (not this repo), renamed
+  `GreenBoard-Setup.exe` + `SHA256SUMS.txt`, then update `release` in the site's `src/config.ts` (steps in its README §5).
+  Tag this repo `vX.Y.Z` too.
 - `GreenBoard.exe "<file>.gboard"` opens the file (`OpenFromCommandLine`, called on `Loaded`).
 - Icon (green board, chalk ∞, amber stylus; ≤ 40 px drops grid and stylus): `src\InfiniteCanvas.App\Assets\GreenBoard.ico`
   + `GreenBoard.png` (512 px, toolbar logo) + `Splash.png` (startup screen, shows the csproj `<Version>`), all

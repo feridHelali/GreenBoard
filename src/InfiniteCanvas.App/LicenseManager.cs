@@ -1,84 +1,121 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace InfiniteCanvas.App;
 
-/// <summary>Caractères autorisés dans une clé de licence (O, 0, I, L exclus).</summary>
-internal static class LicenceAlphabet
+/// <summary>
+/// Numéro de série GreenBoard : 20 caractères Crockford base 32 (sans I, L, O, U), affichés
+/// <c>GB-XXXXX-XXXXX-XXXXX-XXXXX</c>, soit 100 bits aléatoires.
+/// </summary>
+/// <remarks>
+/// L'application ne contient jamais les numéros, seulement leurs SHA-256 (<see cref="Hash"/>), dans la ressource
+/// incorporée <c>Licensing/serials.sha256</c> écrite par <c>tools/generate-serials.ps1</c>. Rien dans le code public ne
+/// permet donc de fabriquer un numéro valide. L'installateur (<c>GreenBoard.iss</c>) applique la même règle.
+/// </remarks>
+public static class SerialKey
 {
-    public const string Chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    public static readonly char[] Array = Chars.ToCharArray();
+    public const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    public const int Length = 20;
+
+    /// <summary>Préfixe haché avec le numéro ; doit correspondre à <c>generate-serials.ps1</c> et <c>GreenBoard.iss</c>.</summary>
+    public const string HashPrefix = "GreenBoard.serial.v1:";
+
+    /// <summary>Caractères acceptés à la saisie (alphabet + I, L, O lus comme 1, 1, 0 + séparateurs).</summary>
+    public static bool IsInputChar(char c)
+    {
+        c = char.ToUpperInvariant(c);
+        return Alphabet.Contains(c) || c is 'I' or 'L' or 'O' or '-' or ' ';
+    }
+
+    /// <returns>Les 20 caractères en majuscules, sans séparateurs ni préfixe « GB » ; null si ce n'est pas un numéro.</returns>
+    public static string? Normalize(string? input)
+    {
+        if (input is null) return null;
+        var compact = new StringBuilder();
+        foreach (var raw in input.ToUpperInvariant())
+        {
+            if (raw is '-' or ' ' or '\t') continue;
+            compact.Append(raw);
+        }
+        // Préfixe « GB » facultatif (22 caractères avec, 20 sans)
+        var s = compact.Length == Length + 2 && compact[0] == 'G' && compact[1] == 'B'
+            ? compact.ToString(2, Length)
+            : compact.ToString();
+        if (s.Length != Length) return null;
+
+        var result = new StringBuilder(Length);
+        foreach (var c in s)
+        {
+            var mapped = c switch { 'I' or 'L' => '1', 'O' => '0', _ => c };
+            if (!Alphabet.Contains(mapped)) return null;
+            result.Append(mapped);
+        }
+        return result.ToString();
+    }
+
+    /// <summary>SHA-256 hexadécimal minuscule de <see cref="HashPrefix"/> + le numéro normalisé.</summary>
+    public static string Hash(string normalized) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(HashPrefix + normalized)));
+
+    /// <summary><c>GB-XXXXX-XXXXX-XXXXX-XXXXX</c>.</summary>
+    public static string Format(string normalized) =>
+        "GB-" + string.Join('-', Enumerable.Range(0, Length / 5).Select(i => normalized.Substring(i * 5, 5)));
+
+    /// <summary>Empreintes des numéros livrés avec cette version (ressource incorporée).</summary>
+    public static IReadOnlySet<string> KnownHashes => Registry.Value;
+
+    private static readonly Lazy<HashSet<string>> Registry = new(() =>
+    {
+        using var stream = typeof(SerialKey).Assembly.GetManifestResourceStream("GreenBoard.Licensing.serials.sha256");
+        if (stream is null) return [];
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().Split('\n')
+            .Select(l => l.Trim())
+            .Where(l => l.Length == 64 && !l.StartsWith('#'))
+            .ToHashSet(StringComparer.Ordinal);
+    });
+
+    /// <summary>Vrai si la saisie est un numéro livré avec cette version.</summary>
+    public static bool IsValid(string? input) =>
+        Normalize(input) is { } n && KnownHashes.Contains(Hash(n));
 }
 
 /// <summary>
-/// Gestion du système de licences GreenBoard.
-/// - Clé valide : illimité
-/// - Pas de clé : mode démo 30 jours à partir du premier lancement
-/// Après 30 jours sans clé, l'application est bloquée.
+/// Gestion de la licence GreenBoard.
+/// - Numéro de série valide : illimité
+/// - Sinon : mode d'essai de 30 jours à partir du premier lancement, puis numéro obligatoire.
 /// </summary>
 public static class LicenseManager
 {
-    private const int DemoDays = 30;
-    private const string AppDataFolder = "GreenBoard";
-    private const string LicenceFileName = "licence.json";
+    public const int DemoDays = 30;
+
+    private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
     public static string LicencePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppDataFolder, LicenceFileName);
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GreenBoard", "licence.json");
 
     public sealed record LicenceData(string? Key, DateTime? ActivatedAt, DateTime? FirstRun);
 
-    /// <summary>Valide le format et la somme de contrôle d'une clé de licence.</summary>
-    public static bool IsValidKey(string? key)
-    {
-        if (string.IsNullOrWhiteSpace(key)) return false;
-        var k = key.Trim().ToUpperInvariant();
-        if (!k.StartsWith("GB-")) return false;
-        var groups = k.Substring(3).Split('-');
-        if (groups.Length != 4) return false;
-        foreach (var g in groups)
-        {
-            if (g.Length != 5) return false;
-            // Le 5e caractère de chaque groupe est la somme de contrôle des 4 premiers
-            var sum = 0;
-            for (var i = 0; i < 4; i++)
-            {
-                var idx = LicenceAlphabet.Chars.IndexOf(g[i]);
-                if (idx < 0) return false;
-                sum += idx;
-            }
-            var expected = LicenceAlphabet.Array[sum % LicenceAlphabet.Chars.Length];
-            if (g[4] != expected) return false;
-        }
-        return true;
-    }
+    /// <summary>Vrai si la clé est un numéro de série livré avec cette version.</summary>
+    public static bool IsValidKey(string? key) => SerialKey.IsValid(key);
 
-    /// <summary>Génère une clé de licence valide (pour tests ou administration).</summary>
-    public static string GenerateKey()
+    /// <summary>Charge la licence stockée (null si absente ou illisible). Tolère le JSON écrit par l'installateur.</summary>
+    public static LicenceData? Load(string? path = null)
     {
-        var rng = new System.Random();
-        var parts = new string[4];
-        for (var p = 0; p < 4; p++)
-        {
-            var group = "";
-            for (var i = 0; i < 4; i++)
-                group += LicenceAlphabet.Array[rng.Next(0, LicenceAlphabet.Array.Length)];
-            var sum = 0;
-            foreach (var c in group)
-                sum += LicenceAlphabet.Chars.IndexOf(c);
-            group += LicenceAlphabet.Array[sum % LicenceAlphabet.Chars.Length];
-            parts[p] = group;
-        }
-        return "GB-" + string.Join("-", parts);
-    }
-
-    /// <summary>Charge la licence stockée (ou null si absente / illisible).</summary>
-    public static LicenceData? Load()
-    {
+        path ??= LicencePath;
         try
         {
-            if (!File.Exists(LicencePath)) return null;
-            var json = File.ReadAllText(LicencePath);
-            return JsonSerializer.Deserialize<LicenceData>(json);
+            if (!File.Exists(path)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            string? Str(string name) =>
+                doc.RootElement.EnumerateObject().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    is { Value.ValueKind: JsonValueKind.String } p ? p.Value.GetString() : null;
+            DateTime? Date(string name) =>
+                DateTime.TryParse(Str(name), null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
+            return new LicenceData(Str("Key"), Date("ActivatedAt"), Date("FirstRun"));
         }
         catch
         {
@@ -86,79 +123,54 @@ public static class LicenseManager
         }
     }
 
-    /// <summary>Enregistre une licence (clé + date d'activation).</summary>
-    public static void Save(string key)
+    /// <summary>Enregistre un numéro valide (format normalisé), en gardant la date du premier lancement.</summary>
+    public static void Save(string key, string? path = null)
     {
-        var dir = Path.GetDirectoryName(LicencePath)!;
-        Directory.CreateDirectory(dir);
-        var data = new LicenceData(key, DateTimeOffset.UtcNow.DateTime, DateTimeOffset.UtcNow.DateTime);
-        var json = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(LicencePath, json);
+        path ??= LicencePath;
+        var n = SerialKey.Normalize(key) ?? throw new ArgumentException("Numéro de série invalide.", nameof(key));
+        var previous = Load(path);
+        var now = DateTime.UtcNow;
+        Write(path, new LicenceData(SerialKey.Format(n), now, previous?.FirstRun ?? now));
     }
 
     /// <summary>
-    /// Détermine si l'application peut démarrer.
-    /// Retourne (autorisé, message) où message est vide si autorisé,
-    /// ou contient le texte à afficher à l'utilisateur sinon.
+    /// Détermine si l'application peut démarrer : (autorisé, message). Message vide si licence valide, rappel des jours
+    /// restants pendant l'essai, explication si l'essai est terminé.
     /// </summary>
-    public static (bool Allowed, string Message) Check()
+    public static (bool Allowed, string Message) Check(string? path = null, DateTime? nowUtc = null)
     {
-        var data = Load();
+        path ??= LicencePath;
+        var now = nowUtc ?? DateTime.UtcNow;
+        var data = Load(path);
 
-        // Clé valide : accès illimité
-        if (data is { Key: { } k } && IsValidKey(k))
+        if (data is { Key: { } k } && IsValidKey(k)) return (true, "");
+
+        // Pas de numéro valide (aucun, ou ancienne clé révoquée) : mode d'essai
+        var firstRun = data?.FirstRun;
+        if (firstRun is null)
         {
-            return (true, "");
+            firstRun = now;
+            Write(path, new LicenceData(data?.Key, null, now));
         }
 
-        // Pas de clé valide : mode démo
-        DateTime firstRunUtc;
-        if (data == null || data.FirstRun == null)
-        {
-            // Tout premier lancement : enregistrer la date
-            SaveDemoFirstRun();
-            firstRunUtc = DateTime.UtcNow;
-        }
-        else
-        {
-            firstRunUtc = data.FirstRun.Value;
-        }
-
-        var daysLeft = DemoDays - (DateTime.UtcNow - firstRunUtc).Days;
+        var daysLeft = DemoDays - (now - firstRun.Value.ToUniversalTime()).Days;
         if (daysLeft > 0)
         {
-            return (true, $"Version d'essai : {daysLeft} jour{(daysLeft > 1 ? "s" : "")} restant{(daysLeft > 1 ? "s" : "")}.");
+            var s = daysLeft > 1 ? "s" : "";
+            return (true, $"Version d'essai : {daysLeft} jour{s} restant{s}.");
         }
 
-        // Délai dépassé
-        return (false, "La période d'essai de 30 jours est expirée. Veuillez entrer une clé de licence pour continuer à utiliser GreenBoard.");
+        return (false, "La période d'essai de 30 jours est terminée. Entrez votre numéro de série pour continuer à utiliser GreenBoard.");
     }
 
-    /// <summary>Enregistre la date de premier lancement pour le mode démo.</summary>
-    private static void SaveDemoFirstRun()
+    private static void Write(string path, LicenceData data)
     {
-        var dir = Path.GetDirectoryName(LicencePath)!;
-        Directory.CreateDirectory(dir);
-        var data = new LicenceData(null, null, DateTimeOffset.UtcNow.DateTime);
-        var json = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(LicencePath, json);
-    }
-
-    /// <summary>Ouvre une boîte de dialogue pour saisir une clé de licence.</summary>
-    public static bool PromptForKey(System.Windows.Window owner)
-    {
-        var dlg = new Views.LicenceKeyWindow { Owner = owner };
-        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.Key))
+        try
         {
-            var key = dlg.Key.Trim().ToUpperInvariant();
-            if (IsValidKey(key))
-            {
-                Save(key);
-                return true;
-            }
-            System.Windows.MessageBox.Show(owner, "Clé de licence invalide.", "GreenBoard",
-                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(data, WriteOptions));
         }
-        return false;
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 }

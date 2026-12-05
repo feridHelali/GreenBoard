@@ -1,4 +1,4 @@
-; Installateur GreenBoard (Inno Setup 6)
+﻿; Installateur GreenBoard (Inno Setup 6)
 ; Construit par installer\build-installer.ps1, qui publie d'abord l'application dans installer\publish\.
 ; Installation par utilisateur, sans droits administrateur (l'utilisateur peut choisir « pour tous »).
 
@@ -61,16 +61,16 @@ fr.FileTypeName=Tableau GreenBoard
 en.FileTypeName=GreenBoard board
 fr.McpReadme=Configuration du serveur MCP
 en.McpReadme=MCP server setup
-fr.LicencePage=Clé de licence GreenBoard
-en.LicencePage=GreenBoard License Key
-fr.LicencePageDesc=Entrez votre clé de licence pour activer GreenBoard. Sans clé, une version d'essai de 30 jours sera activée.
-en.LicencePageDesc=Enter your license key to activate GreenBoard. Without a key, a 30-day trial will be enabled.
-fr.LicenceLabel=Clé de licence :
-en.LicenceLabel=License key :
-fr.LicenceHint=Format : GB-XXXXX-XXXXX-XXXXX-XXXXX (ex. GB-A3F9K-2M7P4-V8R1W-6T5N9)
-en.LicenceHint=Format: GB-XXXXX-XXXXX-XXXXX-XXXXX (e.g. GB-A3F9K-2M7P4-V8R1W-6T5N9)
-fr.LicenceInvalid=Clé de licence invalide.
-en.LicenceInvalid=Invalid license key.
+fr.LicencePage=Numéro de série GreenBoard
+en.LicencePage=GreenBoard serial number
+fr.LicencePageDesc=Entrez votre numéro de série pour activer GreenBoard. Sans numéro, une version d'essai de 30 jours est activée.
+en.LicencePageDesc=Enter your serial number to activate GreenBoard. Without one, a 30-day trial is enabled.
+fr.LicenceLabel=Numéro de série :
+en.LicenceLabel=Serial number:
+fr.LicenceHint=Format : GB-XXXXX-XXXXX-XXXXX-XXXXX (tirets facultatifs)
+en.LicenceHint=Format: GB-XXXXX-XXXXX-XXXXX-XXXXX (dashes optional)
+fr.LicenceInvalid=Numéro de série non reconnu. Vérifiez la saisie, ou laissez le champ vide pour l'essai de 30 jours.
+en.LicenceInvalid=Serial number not recognised. Check it, or leave the field empty for the 30-day trial.
 fr.LicenceSkip=Passer (mode démo 30 jours)
 en.LicenceSkip=Skip (30-day trial mode)
 
@@ -90,6 +90,8 @@ Name: "assoc"; Description: "{cm:TaskAssoc}"; GroupDescription: "{cm:AssocFileEx
 [Files]
 Source: "publish\app\*"; DestDir: "{app}"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "publish\mcp\*"; DestDir: "{app}\mcp"; Components: mcp; Flags: ignoreversion recursesubdirs createallsubdirs
+; Empreintes des numéros de série, lues par la page de licence (jamais installées)
+Source: "..\src\InfiniteCanvas.App\Licensing\serials.sha256"; Flags: dontcopy
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -109,8 +111,11 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; Val
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+// Numéros de série : mêmes règles que SerialKey (LicenseManager.cs) et tools\generate-serials.ps1.
+// Seules les empreintes SHA-256 sont embarquées (serials.sha256) : rien ici ne permet de fabriquer un numéro.
 const
-  LicenceAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  SerialAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  SerialHashPrefix = 'GreenBoard.serial.v1:';
   LicenceAppData = 'GreenBoard';
   LicenceFileName = 'licence.json';
 
@@ -118,166 +123,151 @@ var
   LicWizardPage: TWizardPage;
   LicenceEdit: TEdit;
   LicenceSkipButton: TButton;
-  LicenceSkipped: Boolean;
+  SerialHashes: TArrayOfString;
+  ValidSerial: String;
 
-function CharIndex(const AChar: Char; const AString: String): Integer;
+// Renvoie les 20 caractères normalisés (sans tirets ni « GB », I/L → 1, O → 0) ou '' si ce n'est pas un numéro.
+function NormalizeSerial(const Input: String): String;
 var
+  S, R: String;
+  i: Integer;
+  C: Char;
+begin
+  Result := '';
+  S := Uppercase(Input);
+  StringChangeEx(S, '-', '', True);
+  StringChangeEx(S, ' ', '', True);
+  if (Length(S) = 22) and (Copy(S, 1, 2) = 'GB') then S := Copy(S, 3, 20);
+  if Length(S) <> 20 then Exit;
+  R := '';
+  for i := 1 to 20 do
+  begin
+    C := S[i];
+    if (C = 'I') or (C = 'L') then C := '1';
+    if C = 'O' then C := '0';
+    if Pos(C, SerialAlphabet) = 0 then Exit;
+    R := R + C;
+  end;
+  Result := R;
+end;
+
+function FormatSerial(const N: String): String;
+begin
+  Result := 'GB-' + Copy(N, 1, 5) + '-' + Copy(N, 6, 5) + '-' + Copy(N, 11, 5) + '-' + Copy(N, 16, 5);
+end;
+
+function IsKnownSerial(const N: String): Boolean;
+var
+  H: String;
   i: Integer;
 begin
-  Result := -1;
-  for i := 1 to Length(AString) do
-    if AString[i] = AChar then
+  Result := False;
+  if N = '' then Exit;
+  H := Lowercase(GetSHA256OfString(SerialHashPrefix + N));
+  for i := 0 to GetArrayLength(SerialHashes) - 1 do
+    if Trim(SerialHashes[i]) = H then
     begin
-      Result := i - 1;
-      Break;
+      Result := True;
+      Exit;
     end;
 end;
 
-function IsValidLicenceKey(const Key: String): Boolean;
+function LicenceDir: String;
+begin
+  Result := AddBackslash(ExpandConstant('{userappdata}')) + LicenceAppData;
+end;
+
+// Même forme que LicenseManager.LicenceData : l'application la relit telle quelle.
+procedure SaveLicenceKey(const Formatted: String);
 var
-  CleanKey: String;
-  g, i: Integer;
-  Sum: Integer;
-  Group: String;
-  Expected: Char;
+  Json: String;
 begin
-  Result := False;
-  CleanKey := Trim(UpperCase(Key));
-  if Copy(CleanKey, 1, 3) <> 'GB-' then Exit;
-  CleanKey := Copy(CleanKey, 4, Length(CleanKey));
-  // Vérifier 4 groupes de 5 caractères séparés par des tirets
-  if Length(CleanKey) <> 23 then Exit; // 4*5 + 3 tirets = 23
-  if Copy(CleanKey, 6, 1) <> '-' then Exit;
-  if Copy(CleanKey, 12, 1) <> '-' then Exit;
-  if Copy(CleanKey, 18, 1) <> '-' then Exit;
-  for g := 0 to 3 do
-  begin
-    Group := Copy(CleanKey, g * 6 + 1, 5);
-    for i := 1 to 4 do
-      if CharIndex(Group[i], LicenceAlphabet) < 0 then Exit;
-    Sum := 0;
-    for i := 1 to 4 do
-      Sum := Sum + CharIndex(Group[i], LicenceAlphabet);
-    Expected := LicenceAlphabet[(Sum mod Length(LicenceAlphabet)) + 1];
-    if Group[5] <> Expected then Exit;
-  end;
-  Result := True;
-end;
-
-function AppDataPath: String;
-begin
-  Result := ExpandConstant('{userappdata}');
-end;
-
-function LicenceFilePath: String;
-begin
-  Result := AddBackslash(AppDataPath) + AddBackslash(LicenceAppData) + AddBackslash(LicenceFileName);
-end;
-
-procedure SaveLicenceKey(const Key: String);
-var
-  Dir, Json: String;
-begin
-  Dir := AddBackslash(AppDataPath) + AddBackslash(LicenceAppData);
-  if not DirExists(Dir) then CreateDir(Dir);
+  ForceDirectories(LicenceDir);
   Json := '{' + #13#10 +
-          '  "key": "' + Key + '",' + #13#10 +
-          '  "activatedAt": "",' + #13#10 +
-          '  "firstRun": ""' + #13#10 +
+          '  "Key": "' + Formatted + '",' + #13#10 +
+          '  "ActivatedAt": null,' + #13#10 +
+          '  "FirstRun": null' + #13#10 +
           '}';
-  SaveStringToFile(LicenceFilePath, Json, False);
+  SaveStringToFile(AddBackslash(LicenceDir) + LicenceFileName, Json, False);
 end;
 
-procedure LicenceSkipClick(Sender: TObject); forward;
+procedure LicenceSkipClick(Sender: TObject);
+begin
+  LicenceEdit.Text := '';
+  WizardForm.NextButton.OnClick(WizardForm.NextButton);
+end;
 
 procedure InitializeWizard();
 begin
-  // Page de clé de licence (toujours affichée)
-  LicWizardPage := CreateCustomPage(wpWelcome, 'Clé de licence GreenBoard', 'Entrez votre clé de licence pour activer GreenBoard. Sans clé, une version d''essai de 30 jours sera activée.');
-  
-  LicenceEdit := TEdit.Create(WizardForm);
-  LicenceEdit.Parent := LicWizardPage.Surface;
-  LicenceEdit.Left := ScaleX(80);
-  LicenceEdit.Top := ScaleY(110);
-  LicenceEdit.Width := ScaleX(340);
-  LicenceEdit.Height := ScaleY(24);
-  LicenceEdit.Text := '';
+  ExtractTemporaryFile('serials.sha256');
+  LoadStringsFromFile(ExpandConstant('{tmp}\serials.sha256'), SerialHashes);
+
+  LicWizardPage := CreateCustomPage(wpWelcome, CustomMessage('LicencePage'), CustomMessage('LicencePageDesc'));
 
   with TLabel.Create(WizardForm) do
   begin
     Parent := LicWizardPage.Surface;
-    Left := ScaleX(80);
-    Top := ScaleY(80);
-    Width := ScaleX(340);
-    Height := ScaleY(16);
-    Caption := 'Clé de licence :';
+    Left := ScaleX(0);
+    Top := ScaleY(40);
+    Caption := CustomMessage('LicenceLabel');
   end;
 
+  LicenceEdit := TEdit.Create(WizardForm);
+  LicenceEdit.Parent := LicWizardPage.Surface;
+  LicenceEdit.Left := ScaleX(0);
+  LicenceEdit.Top := ScaleY(60);
+  LicenceEdit.Width := ScaleX(300);
+  LicenceEdit.MaxLength := 32;
+  LicenceEdit.CharCase := ecUpperCase;
+
   with TLabel.Create(WizardForm) do
   begin
     Parent := LicWizardPage.Surface;
-    Left := ScaleX(80);
-    Top := ScaleY(140);
-    Width := ScaleX(340);
-    Height := ScaleY(16);
-    Caption := 'Format : GB-XXXXX-XXXXX-XXXXX-XXXXX (ex. GB-A3F9K-2M7P4-V8R1W-6T5N9)';
+    Left := ScaleX(0);
+    Top := ScaleY(90);
+    Caption := CustomMessage('LicenceHint');
     Font.Color := clGrayText;
   end;
 
   LicenceSkipButton := TButton.Create(WizardForm);
   LicenceSkipButton.Parent := LicWizardPage.Surface;
-  LicenceSkipButton.Left := ScaleX(80);
-  LicenceSkipButton.Top := ScaleY(180);
-  LicenceSkipButton.Width := ScaleX(160);
-  LicenceSkipButton.Height := ScaleY(28);
-  LicenceSkipButton.Caption := 'Passer (mode démo 30 jours)';
+  LicenceSkipButton.Left := ScaleX(0);
+  LicenceSkipButton.Top := ScaleY(130);
+  LicenceSkipButton.Width := ScaleX(220);
+  LicenceSkipButton.Height := ScaleY(26);
+  LicenceSkipButton.Caption := CustomMessage('LicenceSkip');
   LicenceSkipButton.OnClick := @LicenceSkipClick;
-end;
-
-procedure LicenceSkipClick(Sender: TObject);
-begin
-  LicenceSkipped := True;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
-  LicenceKey: String;
+  N: String;
 begin
   Result := True;
   if CurPageID = LicWizardPage.ID then
   begin
-    if LicenceSkipped then
+    ValidSerial := '';
+    if Trim(LicenceEdit.Text) = '' then Exit; // pas de numéro → essai de 30 jours
+    N := NormalizeSerial(LicenceEdit.Text);
+    if not IsKnownSerial(N) then
     begin
-      Result := True;
+      MsgBox(CustomMessage('LicenceInvalid'), mbError, MB_OK);
+      Result := False;
       Exit;
     end;
-    LicenceKey := Trim(LicenceEdit.Text);
-    if LicenceKey <> '' then
-    begin
-      if not IsValidLicenceKey(LicenceKey) then
-      begin
-        MsgBox('Clé de licence invalide.' + #13#10 +
-               'Format attendu : GB-XXXXX-XXXXX-XXXXX-XXXXX' + #13#10 +
-               'Exemple : GB-A3F9K-2M7P4-V8R1W-6T5N9',
-               mbError, MB_OK);
-        Result := False;
-        Exit;
-      end;
-    end;
-    // Clé vide → mode démo (30 jours), on autorise la suite
+    ValidSerial := FormatSerial(N);
   end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Exe, Json, Text, LicenceKey: String;
+  Exe, Json, Text: String;
 begin
   if (CurStep = ssPostInstall) then
   begin
-    // Sauvegarder la clé de licence si fournie (ou déjà existante)
-    LicenceKey := Trim(LicenceEdit.Text);
-    if LicenceKey <> '' then
-      SaveLicenceKey(LicenceKey);
+    // Numéro vérifié sur la page de licence : l'enregistrer pour l'application
+    if ValidSerial <> '' then
+      SaveLicenceKey(ValidSerial);
 
     if WizardIsComponentSelected('mcp') then
     begin
