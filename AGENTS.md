@@ -203,6 +203,11 @@ commit `.docx` as text.
 - `SvgRenderer` rejects external `href`/`url()`, `<script>`, DOCTYPE/ENTITY and `@import` — keep it that way.
 - stdout is the MCP channel: never `Console.WriteLine` in the Mcp project; logging goes to stderr.
 - Registered in Claude Code (local scope) as `greenboard` pointing at the Debug exe.
+- **Product decision (2026-12-05): the MCP server is the whole AI integration.** Teachers use the agent of their
+  choice, ideally one with a desktop app (OpenCode Desktop, Claude Desktop, Codex, Antigravity…), many of which already
+  dictate by voice; the agent comes to GreenBoard through this server. GreenBoard does **not** embed speech-to-text, an
+  agent client (ACP) or a model API. Do not start that work without the owner's go: the shelved plan is kept for a
+  possible future release in `designDocs/05_Sprint5/SPRINT-05.md` (voice/keyboard request zone driving an agent over ACP).
 
 ## Design docs
 

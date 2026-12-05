@@ -44,6 +44,12 @@ Cochez « Serveur MCP pour assistants IA » à l'installation (type **Complète*
 **Aide (F1) › Assistant IA** dans GreenBoard : les blocs de configuration à copier (Claude Desktop, Claude Code,
 OpenCode, autres clients MCP) y sont générés avec le bon chemin, avec 10 demandes types par matière.
 
+**Choix du projet :** le serveur MCP suffit. Utilisez l'agent de votre choix, de préférence une application de bureau
+(OpenCode Desktop, Claude Desktop, Codex, Antigravity…), dont beaucoup acceptent déjà la dictée vocale : l'agent
+dessine directement sur le tableau ouvert. GreenBoard n'intègre ni reconnaissance vocale ni agent. Une « zone de
+demande » vocale pilotant un agent a été étudiée et mise de côté pour une version future éventuelle :
+[plan du Sprint 5](designDocs/05_Sprint5/SPRINT-05.md).
+
 ## Développement
 
 ➡️ **[Guide du développeur](DEVELOPER.md)** : outils à installer, compilation, architecture, recettes pour ajouter
@@ -59,7 +65,8 @@ pwsh -File installer\build-installer.ps1      # installateur : dist\GreenBoard-S
 Architecture, conventions et pièges : voir [AGENTS.md](AGENTS.md). Feuilles de route :
 [Sprint 1](designDocs/01_Sprint1/SPRINT-01.md) (version 1.0.0) ·
 [Sprint 2](designDocs/02_Sprint2/SPRINT-02.md) (compte optionnel et espace en ligne, hébergé sur Render) ·
-[Sprint 4](designDocs/04_Sprint4/SPRINT-04.md) (site vitrine, numéros de série, version 1.2.0).
+[Sprint 4](designDocs/04_Sprint4/SPRINT-04.md) (site vitrine, numéros de série, version 1.2.0) ·
+[Sprint 5](designDocs/05_Sprint5/SPRINT-05.md) (zone de demande vocale : plan mis de côté, non implémenté).
 
 ---
 
